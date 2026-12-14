@@ -1,0 +1,4 @@
+[target.x86_64-pc-windows-msvc]
+# Статический CRT: exe не требует VCRUNTIME140.dll / msvcp140.dll и работает
+# на чистой Windows 10/11 без установленного распространяемого пакета VC++.
+rustflags = ["-C", "target-feature=+crt-static"]

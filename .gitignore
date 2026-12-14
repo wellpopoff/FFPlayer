@@ -1,0 +1,20 @@
+# Сборка
+/target/
+/installer/target/
+
+# Готовые артефакты и скачанные SDK
+/dist/
+/deps/
+
+# Логи и отладочные файлы
+*.log
+*.pdb
+*.ilk
+*.exp
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
