@@ -9,6 +9,14 @@
 - Полный экран на выбранном мониторе, режимы повтора, трей, плейлист, горячие клавиши.
 - Без FFmpeg SDK при сборке: DLL подключаются во время выполнения.
 
+## Скачать
+
+**[Последний релиз →](https://github.com/wellpopoff/FFPlayer/releases/latest)** —
+установщик `FFPlayer-Setup-<версия>.exe` для Windows 10/11 x64. Внутри уже FFmpeg
+и статический CRT, права администратора не нужны.
+
+Все версии и список изменений: <https://github.com/wellpopoff/FFPlayer/releases>
+
 ## Документация
 
 | Документ | О чём |
@@ -23,8 +31,10 @@
 
 ## Установка
 
-Готовый установщик — `dist\FFPlayer-Setup-1.0.1.exe` (собирается скриптом
-`scripts\build-installer.ps1`). Один exe, внутри уже лежат плеер и DLL FFmpeg.
+Скачайте `FFPlayer-Setup-<версия>.exe` со страницы
+[релизов](https://github.com/wellpopoff/FFPlayer/releases/latest) — один exe,
+внутри уже лежат плеер и DLL FFmpeg. Собрать установщик самому можно скриптом
+`scripts\build-installer.ps1` (см. [docs/BUILD.md](docs/BUILD.md)).
 
 ```powershell
 .\FFPlayer-Setup-1.0.1.exe                          # графическая установка
