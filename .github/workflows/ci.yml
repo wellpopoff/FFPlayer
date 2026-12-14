@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format (player)
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (player)
+        run: cargo clippy --release --all-targets -- -D warnings
+
+      - name: Build (player)
+        run: cargo build --release
+
+      - name: Test (player)
+        run: cargo test --release
+
+      - name: Format (installer)
+        run: cargo fmt --all --manifest-path installer/Cargo.toml -- --check
+
+      - name: Clippy (installer)
+        run: cargo clippy --release --all-targets --manifest-path installer/Cargo.toml -- -D warnings
+
+      - name: Build (installer)
+        run: cargo build --release --manifest-path installer/Cargo.toml
