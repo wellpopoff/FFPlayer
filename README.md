@@ -17,6 +17,20 @@
 
 Все версии и список изменений: <https://github.com/wellpopoff/FFPlayer/releases>
 
+## Скриншоты
+
+![Полноэкранное воспроизведение с панелью управления](assets/screenshots/player-fullscreen.jpg)
+
+| Меню в трее | Закрепление на панели задач |
+| --- | --- |
+| ![Меню в трее](assets/screenshots/tray-menu.png) | ![Контекстное меню на панели задач](assets/screenshots/taskbar-pin.png) |
+
+| Окно установщика | Установка завершена |
+| --- | --- |
+| ![Окно установщика FFPlayer](assets/screenshots/installer.jpg) | ![Сообщение «FFPlayer установлен»](assets/screenshots/installer-done.jpg) |
+
+Больше снимков (тестовый клип, справка установщика) — в [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+
 ## Документация
 
 | Документ | О чём |
@@ -25,6 +39,7 @@
 | [docs/USAGE.md](docs/USAGE.md) | параметры, горячие клавиши, конфиг, ассоциации |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | декодирование, часы A/V, FFI/ABI, трей, установщик |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | типовые проблемы, журналы, диагностика |
+| [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | скриншоты плеера, трея, панели задач и установщика |
 | [CHANGELOG.md](CHANGELOG.md) | история версий |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | как собрать, проверить и прислать изменения |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | лицензии FFmpeg и Rust-зависимостей |
