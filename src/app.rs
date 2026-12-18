@@ -43,6 +43,8 @@ pub struct App {
     quit: bool,
     /// Громкость до нажатия «m» (mute), чтобы вернуть её обратно.
     saved_volume: f32,
+    /// Воспроизведение было поставлено на паузу при скрытии окна в трей.
+    paused_by_hide: bool,
 }
 
 impl App {
@@ -72,6 +74,7 @@ impl App {
             awake: false,
             quit: false,
             saved_volume: 1.0,
+            paused_by_hide: false,
         }
     }
 
@@ -232,6 +235,12 @@ impl App {
     }
 
     fn hide_to_tray(&mut self) {
+        // Скрытое окно не должно продолжать озвучивать видео: ставим на паузу,
+        // а при следующем показе окна продолжим с того же места.
+        if !self.player.paused && self.player.has_media() {
+            self.player.toggle_pause();
+            self.paused_by_hide = true;
+        }
         if let Some(window) = &self.window {
             window.set_visible(false);
         }
@@ -243,6 +252,13 @@ impl App {
             window.set_visible(true);
             window.focus_window();
             self.last_activity = Instant::now();
+        }
+        if self.paused_by_hide {
+            self.paused_by_hide = false;
+            if self.player.paused {
+                self.player.toggle_pause();
+                self.update_tray();
+            }
         }
         // Пока окно было скрыто, кадры не выводились — перерисовываем текущий.
         self.player.mark_dirty();

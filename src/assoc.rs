@@ -1,10 +1,10 @@
 //! Интеграция с оболочкой Windows: ассоциации файлов в HKCU\Software\Classes
-//! (без прав администратора), команда «Открыть с помощью» и плеер по умолчанию
-//! для поддерживаемых расширений.
+//! (без прав администратора) или в HKLM\Software\Classes (для всех пользователей),
+//! команда «Открыть с помощью» и плеер по умолчанию для поддерживаемых расширений.
 
 use std::path::Path;
 
-use winreg::enums::{HKEY_CURRENT_USER, KEY_ALL_ACCESS};
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS};
 use winreg::RegKey;
 
 pub const PROGID: &str = "FFPlayer.Video";
@@ -19,8 +19,18 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     format!("реестр: {e}")
 }
 
+/// Ассоциации в профиле текущего пользователя (без прав администратора).
 pub fn register(exe: &Path) -> Result<(), String> {
-    let classes = RegKey::predef(HKEY_CURRENT_USER)
+    register_root(exe, RegKey::predef(HKEY_CURRENT_USER), "HKCU")
+}
+
+/// Ассоциации для всех пользователей компьютера (нужны права администратора).
+pub fn register_all(exe: &Path) -> Result<(), String> {
+    register_root(exe, RegKey::predef(HKEY_LOCAL_MACHINE), "HKLM")
+}
+
+fn register_root(exe: &Path, root: RegKey, scope: &str) -> Result<(), String> {
+    let classes = root
         .open_subkey_with_flags("Software\\Classes", KEY_ALL_ACCESS)
         .map_err(err)?;
 
@@ -49,7 +59,7 @@ pub fn register(exe: &Path) -> Result<(), String> {
         key.set_value(PROGID, &"").map_err(err)?;
     }
 
-    let apps = RegKey::predef(HKEY_CURRENT_USER)
+    let apps = root
         .open_subkey_with_flags("Software\\Classes\\Applications", KEY_ALL_ACCESS)
         .map_err(err)?;
     let (app, _) = apps.create_subkey(APP_NAME).map_err(err)?;
@@ -65,12 +75,22 @@ pub fn register(exe: &Path) -> Result<(), String> {
         types.set_value(format!(".{ext}"), &"").map_err(err)?;
     }
 
-    crate::log::info(&format!("ассоциации файлов зарегистрированы для {exe_str}"));
+    crate::log::info(&format!(
+        "ассоциации файлов зарегистрированы для {exe_str} ({scope})"
+    ));
     Ok(())
 }
 
 pub fn unregister() -> Result<(), String> {
-    let classes = RegKey::predef(HKEY_CURRENT_USER)
+    unregister_root(RegKey::predef(HKEY_CURRENT_USER), "HKCU")
+}
+
+pub fn unregister_all() -> Result<(), String> {
+    unregister_root(RegKey::predef(HKEY_LOCAL_MACHINE), "HKLM")
+}
+
+fn unregister_root(root: RegKey, scope: &str) -> Result<(), String> {
+    let classes = root
         .open_subkey_with_flags("Software\\Classes", KEY_ALL_ACCESS)
         .map_err(err)?;
 
@@ -84,11 +104,11 @@ pub fn unregister() -> Result<(), String> {
         }
     }
 
-    let apps = RegKey::predef(HKEY_CURRENT_USER)
+    let apps = root
         .open_subkey_with_flags("Software\\Classes\\Applications", KEY_ALL_ACCESS)
         .map_err(err)?;
     let _ = apps.delete_subkey_all(APP_NAME);
 
-    crate::log::info("ассоциации файлов удалены");
+    crate::log::info(&format!("ассоциации файлов удалены ({scope})"));
     Ok(())
 }

@@ -47,6 +47,8 @@ struct Cli {
     show_tray: Option<bool>,
     register: bool,
     unregister: bool,
+    register_all: bool,
+    unregister_all: bool,
     version: bool,
     help: bool,
     selftest: bool,
@@ -66,6 +68,8 @@ impl Cli {
             show_tray: None,
             register: false,
             unregister: false,
+            register_all: false,
+            unregister_all: false,
             version: false,
             help: false,
             selftest: false,
@@ -106,6 +110,8 @@ impl Cli {
                 "--tray" => cli.show_tray = Some(true),
                 "--register" => cli.register = true,
                 "--unregister" => cli.unregister = true,
+                "--register-all" => cli.register_all = true,
+                "--unregister-all" => cli.unregister_all = true,
                 "--selftest" => cli.selftest = true,
                 "--version" | "-V" => cli.version = true,
                 "--help" | "-h" => cli.help = true,
@@ -221,6 +227,7 @@ fn main() {
   --filter bilinear|bicubic   фильтр масштабирования\n\
   --exit-on-end               выйти после окончания плейлиста\n\
   --register / --unregister   ассоциации файлов (HKCU\\Software\\Classes)\n\
+  --register-all / --unregister-all  ассоциации для всех пользователей (HKLM, нужны права администратора)\n\
   --no-tray                   не создавать иконку в трее\n\
   --version\n\n\
 Клавиши: Space — пауза, F/F11 — полный экран, Esc — выйти из полного экрана, \
@@ -245,10 +252,32 @@ H — свернуть в трей, Ctrl+Q — выход.\n";
         }
         return;
     }
+    if cli.register_all {
+        let result = assoc::register_all(&exe);
+        match &result {
+            Ok(()) => log::info("регистрация ассоциаций для всех пользователей выполнена"),
+            Err(e) => {
+                log::error(e);
+                message_box(e);
+            }
+        }
+        return;
+    }
     if cli.unregister {
         let result = assoc::unregister();
         match &result {
             Ok(()) => log::info("ассоциации удалены"),
+            Err(e) => {
+                log::error(e);
+                message_box(e);
+            }
+        }
+        return;
+    }
+    if cli.unregister_all {
+        let result = assoc::unregister_all();
+        match &result {
+            Ok(()) => log::info("ассоциации для всех пользователей удалены"),
             Err(e) => {
                 log::error(e);
                 message_box(e);
