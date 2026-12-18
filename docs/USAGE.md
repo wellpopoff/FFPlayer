@@ -6,9 +6,9 @@
 `scripts\build-installer.ps1`. Внутри уже лежат плеер и библиотеки FFmpeg.
 
 ```powershell
-.\FFPlayer-Setup-1.0.1.exe                          # графическая установка
-.\FFPlayer-Setup-1.0.1.exe /S                       # тихая установка
-.\FFPlayer-Setup-1.0.1.exe /D=D:\Apps\FFPlayer /S   # в свою папку
+.\FFPlayer-Setup-1.0.2.exe                          # графическая установка
+.\FFPlayer-Setup-1.0.2.exe /S                       # тихая установка
+.\FFPlayer-Setup-1.0.2.exe /D=D:\Apps\FFPlayer /S   # в свою папку
 ```
 
 Установщик ставит программу в `%LOCALAPPDATA%\Programs\FFPlayer` (без прав

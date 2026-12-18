@@ -37,10 +37,10 @@
 `scripts\build-installer.ps1` (см. [docs/BUILD.md](docs/BUILD.md)).
 
 ```powershell
-.\FFPlayer-Setup-1.0.1.exe                          # графическая установка
-.\FFPlayer-Setup-1.0.1.exe /S                       # тихая установка (текущий пользователь)
-.\FFPlayer-Setup-1.0.1.exe /S /allusers              # тихая установка для всех в Program Files
-.\FFPlayer-Setup-1.0.1.exe /D=D:\Apps\FFPlayer /S   # в свою папку
+.\FFPlayer-Setup-1.0.2.exe                          # графическая установка
+.\FFPlayer-Setup-1.0.2.exe /S                       # тихая установка (текущий пользователь)
+.\FFPlayer-Setup-1.0.2.exe /S /allusers              # тихая установка для всех в Program Files
+.\FFPlayer-Setup-1.0.2.exe /D=D:\Apps\FFPlayer /S   # в свою папку
 ```
 
 Окно установщика: папка установки с кнопкой «Обзор…» и флажок **«Для всех

@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "ffplayer"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "cpal",
  "dirs 5.0.1",

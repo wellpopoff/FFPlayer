@@ -1,6 +1,6 @@
 [package]
 name = "ffplayer"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 description = "Полноэкранный видеоплеер для Windows 10/11 на FFmpeg с интеграцией в трей"
 license = "MIT"

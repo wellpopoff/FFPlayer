@@ -391,13 +391,14 @@
         <p class="lead">
           Декодирование через FFmpeg, иконка в системном трее, плейлист и режимы
           повтора. Установщик — один exe: FFmpeg 8.1 и статический CRT уже внутри,
-          ничего доустанавливать не нужно, права администратора не требуются.
+          ничего доустанавливать не нужно; в профиль пользователя — без прав
+          администратора, для всех пользователей — в Program Files.
         </p>
         <div class="actions">
           <a class="btn primary" href="https://github.com/wellpopoff/FFPlayer/releases/latest">Скачать установщик</a>
           <a class="btn" href="https://github.com/wellpopoff/FFPlayer" rel="noopener">Исходный код на GitHub</a>
         </div>
-        <p class="hint">Версия 1.0.1 · Windows 10/11 x64 · установщик — один exe · <a href="https://github.com/wellpopoff/FFPlayer/releases">все релизы</a></p>
+        <p class="hint">Версия 1.0.2 · Windows 10/11 x64 · установщик — один exe · <a href="https://github.com/wellpopoff/FFPlayer/releases">все релизы</a></p>
       </div>
     </section>
 
@@ -452,15 +453,17 @@
             <p>
               Повторный запуск передаёт файл уже работающему окну и завершается.
               Ассоциации около 25 видеоформатов и пункт «Открыть с помощью»
-              регистрируются в <code>HKCU\Software\Classes</code> без прав администратора.
+              регистрируются в <code>HKCU\Software\Classes</code> без прав администратора
+              (для всех пользователей — в <code>HKLM\Software\Classes</code>).
             </p>
           </article>
           <article class="card">
-            <h3>Без зависимостей и UAC</h3>
+            <h3>Без зависимостей; UAC — по желанию</h3>
             <p>
               Статический CRT: Visual C++ Redistributable не нужен. Установщик ставит
-              программу в профиль пользователя, создаёт ярлыки, справку и
-              <code>uninstall.exe</code>; права администратора не требуются.
+              программу в профиль пользователя (без прав администратора) или для всех
+              пользователей в <code>Program Files</code> (с запросом прав), создаёт
+              ярлыки, справку и <code>uninstall.exe</code>.
             </p>
           </article>
           <article class="card">
@@ -485,7 +488,7 @@
           <div class="panel">
             <h3>Первые шаги</h3>
             <ol class="steps">
-              <li>Запустите <code>FFPlayer-Setup-&lt;версия&gt;.exe</code> — установка идёт в профиль пользователя, без прав администратора.</li>
+              <li>Запустите <code>FFPlayer-Setup-&lt;версия&gt;.exe</code> — можно установить в профиль пользователя без прав администратора или для всех пользователей в <code>Program Files</code> (с запросом прав).</li>
               <li>Запустите плеер — он откроется в полноэкранном режиме; <code>Esc</code> возвращает в окно.</li>
               <li>Откройте видео через трей, диалог открытия или перетащите файл в окно.</li>
               <li>Режим повтора переключается клавишей <code>R</code> или в меню трея; там же выбирается монитор.</li>
@@ -525,8 +528,10 @@
             <p><code>FFPlayer-Setup-&lt;версия&gt;.exe</code></p>
             <p>
               Один exe: плеер, пять библиотек FFmpeg 8.x и статический CRT внутри.
-              Ставится в <code>%LOCALAPPDATA%\Programs\FFPlayer</code>, создаёт ярлыки,
-              справку и <code>uninstall.exe</code>; права администратора не нужны.
+              Ставится в <code>%LOCALAPPDATA%\Programs\FFPlayer</code> без прав
+              администратора или для всех пользователей в
+              <code>%ProgramFiles%\FFPlayer</code> с запросом UAC; создаёт ярлыки,
+              справку и <code>uninstall.exe</code>.
             </p>
             <div class="spacer"></div>
             <a class="btn primary" href="https://github.com/wellpopoff/FFPlayer/releases/latest">Скачать установщик</a>
