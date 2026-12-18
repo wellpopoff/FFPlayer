@@ -27,7 +27,9 @@ pub struct App {
     window: Option<Arc<Window>>,
     sb_context: Option<SbContext<Arc<Window>>>,
     surface: Option<SbSurface<Arc<Window>, Arc<Window>>>,
-    pixel_buf: Vec<u32>,
+    surface_size: Option<(u32, u32)>,
+    last_title: String,
+    timer_raised: bool,
     tray: Option<Tray>,
     cursor_hidden: bool,
     last_activity: Instant,
@@ -56,7 +58,9 @@ impl App {
             window: None,
             sb_context: None,
             surface: None,
-            pixel_buf: Vec::new(),
+            surface_size: None,
+            last_title: String::new(),
+            timer_raised: false,
             tray: None,
             cursor_hidden: false,
             last_activity: Instant::now(),
@@ -166,9 +170,12 @@ impl App {
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
             return;
         };
-        if let Err(e) = surface.resize(w, h) {
-            crate::log::warn(&format!("resize: {e}"));
-            return;
+        if self.surface_size != Some((size.width, size.height)) {
+            if let Err(e) = surface.resize(w, h) {
+                crate::log::warn(&format!("resize: {e}"));
+                return;
+            }
+            self.surface_size = Some((size.width, size.height));
         }
         let mut buffer = match surface.buffer_mut() {
             Ok(b) => b,
@@ -177,30 +184,28 @@ impl App {
                 return;
             }
         };
-        self.player
-            .draw_to(size.width, size.height, &mut self.pixel_buf);
         let need = (size.width as usize) * (size.height as usize);
-        if self.pixel_buf.len() < need {
-            self.pixel_buf.resize(need, 0);
+        if buffer.len() < need {
+            return;
         }
+        // Рисуем сразу в буфер поверхности — без лишней копии полного кадра.
+        let pixels: &mut [u32] = &mut buffer[..need];
+        self.player.draw_to(size.width, size.height, pixels);
         if let Some(until) = self.overlay_until {
             if Instant::now() < until {
-                draw_progress(
-                    &mut self.pixel_buf,
-                    size.width,
-                    size.height,
-                    self.player.progress(),
-                );
+                draw_progress(pixels, size.width, size.height, self.player.progress());
             } else {
                 self.overlay_until = None;
             }
         }
-        buffer[..need].copy_from_slice(&self.pixel_buf[..need]);
         if let Err(e) = buffer.present() {
             crate::log::warn(&format!("present: {e}"));
         }
         let title = format!("FFPlayer — {}", self.player.status_line());
-        window.set_title(&title);
+        if title != self.last_title {
+            window.set_title(&title);
+            self.last_title = title;
+        }
     }
 
     fn is_fullscreen(&self) -> bool {
@@ -557,6 +562,15 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
+        if !self.timer_raised {
+            // Точность ожидания событий на Windows по умолчанию ~15.6 мс — для
+            // ровного показа кадров 30/60 fps этого мало.
+            #[cfg(windows)]
+            unsafe {
+                windows_sys::Win32::Media::timeBeginPeriod(1);
+            }
+            self.timer_raised = true;
+        }
         self.ensure_window(el);
     }
 
@@ -671,6 +685,13 @@ impl ApplicationHandler for App {
     }
 
     fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if self.timer_raised {
+            #[cfg(windows)]
+            unsafe {
+                windows_sys::Win32::Media::timeEndPeriod(1);
+            }
+            self.timer_raised = false;
+        }
         self.save();
         #[cfg(windows)]
         {
@@ -679,6 +700,10 @@ impl ApplicationHandler for App {
                 SetThreadExecutionState(ES_CONTINUOUS);
             }
         }
+        crate::log::info(&format!(
+            "показано кадров: {}, пропущено: {}",
+            self.player.frames_shown, self.player.frames_dropped
+        ));
         crate::log::info("выход");
     }
 }

@@ -157,6 +157,7 @@ fn run_selftest(api: &Arc<ffi::Api>, files: &[PathBuf]) {
     let limits = decoder::PumpLimits {
         max_video: 16,
         audio_high_water: 0.75,
+        time_budget: None,
     };
     for file in files {
         let mut line = format!("selftest «{}»: ", file.display());

@@ -55,12 +55,11 @@ impl Renderer {
         self.fit_h = 0;
     }
 
-    /// Рисует кадр в `out` (размер ровно win_w*win_h, формат 0x00RRGGBB = байты B,G,R,X).
-    pub fn draw(&mut self, frame: &OwnedFrame, win_w: u32, win_h: u32, out: &mut Vec<u32>) {
+    /// Рисует кадр в `out` (не меньше win_w*win_h элементов, формат 0x00RRGGBB = байты B,G,R,X).
+    pub fn draw(&mut self, frame: &OwnedFrame, win_w: u32, win_h: u32, out: &mut [u32]) {
         let need = (win_w as usize) * (win_h as usize);
-        if out.len() != need {
-            out.clear();
-            out.resize(need, 0);
+        if out.len() < need {
+            return;
         }
         let src_w = frame.width();
         let src_h = frame.height();
@@ -95,7 +94,7 @@ impl Renderer {
 
         if geometry_changed {
             // Чёрный фон (letterbox/pillarbox).
-            out.fill(0);
+            out[..need].fill(0);
         }
 
         if recreate {

@@ -15,6 +15,33 @@ use crate::render::Renderer;
 const AUDIO_HIGH_WATER: f64 = 0.75;
 const AUDIO_LOOKAHEAD: f64 = 0.55;
 const VIDEO_LOOKAHEAD: f64 = 0.20;
+/// Насколько кадр может опоздать, прежде чем им можно пожертвовать (секунды).
+/// Небольшое отставание догоняется показом кадров на следующих шагах, а не
+/// пропуском, поэтому редкие задержки не приводят к выпадению кадров.
+const MAX_FRAME_LATE: f64 = 0.12;
+/// Допуск при сравнении PTS кадра с часами (секунды).
+const FRAME_DUE_EPS: f64 = 0.002;
+
+/// Выбирает кадр для показа среди кадров, время которых уже наступило.
+/// `times` — PTS кадров очереди по порядку, `clock` — текущие часы.
+/// Возвращает индекс кадра: `0` — показывать голову очереди; больше нуля —
+/// кадры перед ним безнадёжно опоздали и пропускаются.
+fn pick_due_index(times: &[f64], clock: f64, max_late: f64) -> Option<usize> {
+    if times.is_empty() || times[0] > clock + FRAME_DUE_EPS {
+        return None;
+    }
+    let mut last_due = 0;
+    for (i, &t) in times.iter().enumerate() {
+        if t > clock + FRAME_DUE_EPS {
+            break;
+        }
+        last_due = i;
+        if clock - t <= max_late {
+            return Some(i);
+        }
+    }
+    Some(last_due)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum RepeatMode {
@@ -99,6 +126,9 @@ pub struct Player {
     pub paused: bool,
     pub volume: f32,
     seek_origin: f64,
+    /// Перемотка выполнена, целевой кадр ещё не показан.
+    seek_pending: bool,
+    seek_started: Option<Instant>,
     wall_base: f64,
     wall_start: Option<Instant>,
     /// Если аудиоустройство не отдаёт звук (занято/отключено), часы переключаются
@@ -111,6 +141,9 @@ pub struct Player {
     pub finished: bool,
     dirty: bool,
     eof_reached: bool,
+    /// Диагностика: сколько кадров показано и сколько пропущено из-за отставания.
+    pub frames_shown: u64,
+    pub frames_dropped: u64,
     pub last_error: Option<String>,
     pub source_name: String,
 }
@@ -138,6 +171,8 @@ impl Player {
             paused: false,
             volume,
             seek_origin: 0.0,
+            seek_pending: false,
+            seek_started: None,
             wall_base: 0.0,
             wall_start: None,
             audio_clock_disabled: false,
@@ -148,6 +183,8 @@ impl Player {
             finished: false,
             dirty: false,
             eof_reached: false,
+            frames_shown: 0,
+            frames_dropped: 0,
             last_error: None,
             source_name: String::new(),
         }
@@ -163,13 +200,26 @@ impl Player {
 
     pub fn queue_file(&mut self, path: PathBuf) {
         if self.demux.is_none() {
-            self.playlist = vec![path.clone()];
+            self.playlist = vec![path];
             self.index = 0;
             let _ = self.open_index(0);
             return;
         }
-        if !self.playlist.contains(&path) {
-            self.playlist.push(path);
+        let mut added = false;
+        let idx = match self.playlist.iter().position(|p| p == &path) {
+            Some(i) => i,
+            None => {
+                self.playlist.push(path);
+                added = true;
+                self.playlist.len() - 1
+            }
+        };
+        // Новый файл сразу запускается с начала, а не копится молча в плейлисте.
+        if let Err(e) = self.open_index(idx) {
+            if added {
+                self.playlist.pop();
+            }
+            crate::log::warn(&e);
         }
     }
 
@@ -178,9 +228,23 @@ impl Player {
             Some(p) => p.clone(),
             None => return Err("плейлист пуст".into()),
         };
+        let prev_index = self.index;
+        let prev_pass_count = self.pass_count;
         self.index = idx;
         self.pass_count = 0;
-        self.open_file(&path)
+        match self.open_file(&path) {
+            Ok(()) => {
+                // Новый файл начинается с начала и с чистого экрана: кадр
+                // предыдущего файла не должен оставаться на экране.
+                self.last_frame = None;
+                Ok(())
+            }
+            Err(e) => {
+                self.index = prev_index;
+                self.pass_count = prev_pass_count;
+                Err(e)
+            }
+        }
     }
 
     fn open_file(&mut self, path: &Path) -> Result<(), String> {
@@ -194,11 +258,6 @@ impl Player {
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
-        if self.has_audio {
-            if let Some(a) = &self.audio {
-                a.reset();
-            }
-        }
         crate::log::info(&format!(
             "открыт файл «{}»: видео={} аудио={} длительность={:.2} c",
             path.display(),
@@ -212,13 +271,18 @@ impl Player {
         // Кадр с прошлого прохода/файла намеренно оставляем на экране: иначе
         // между концом файла и первым кадром повтора мелькает чёрный кадр.
         self.eof_reached = false;
+        self.finished = false;
         self.paused = false;
         self.seek_origin = 0.0;
+        self.seek_pending = false;
+        self.seek_started = None;
         self.wall_base = 0.0;
         self.wall_start = Some(Instant::now());
         self.audio_clock_disabled = false;
         self.audio_idle_since = None;
         if let Some(a) = &self.audio {
+            // Звук прошлого файла не должен доигрывать поверх нового.
+            a.reset();
             a.set_playing(true);
         }
         self.dirty = true;
@@ -254,6 +318,10 @@ impl Player {
     }
 
     pub fn clock(&self) -> f64 {
+        if self.seek_pending {
+            // Пока идёт досчёт до цели перемотки, часы стоят на целевой позиции.
+            return self.seek_origin;
+        }
         if self.has_audio && !self.audio_clock_disabled {
             if let Some(a) = &self.audio {
                 return self.seek_origin + a.played_secs();
@@ -267,6 +335,9 @@ impl Player {
     }
 
     pub fn position(&self) -> f64 {
+        if self.seek_pending {
+            return self.clock().max(0.0);
+        }
         if let Some(frame) = &self.last_frame {
             let t = self.frame_time(frame);
             if t > 0.0 && !self.has_audio {
@@ -299,7 +370,9 @@ impl Player {
                 if let Some(a) = &self.audio {
                     a.set_playing(false);
                 }
-                self.seek_origin = now;
+                // seek_origin не трогаем: счётчик проигранных кадров на паузе
+                // замирает, поэтому часы `seek_origin + played_secs()` остаются
+                // на месте и после снятия паузы продолжают с того же места.
             }
         } else {
             self.wall_start = Some(Instant::now());
@@ -313,6 +386,9 @@ impl Player {
     }
 
     pub fn seek_to(&mut self, pos: f64) {
+        if self.demux.is_none() {
+            return;
+        }
         let target = pos.clamp(0.0, self.duration.max(0.0));
         if let Some(demux) = &mut self.demux {
             if let Err(e) = demux.seek(target) {
@@ -328,14 +404,14 @@ impl Player {
         } else {
             Some(Instant::now())
         };
-        if self.has_audio {
-            if let Some(a) = &self.audio {
-                a.reset();
-                a.set_playing(!self.paused);
-            }
+        if let Some(a) = &self.audio {
+            a.reset();
+            a.set_playing(!self.paused);
         }
         self.eof_reached = false;
         self.finished = false;
+        self.seek_pending = true;
+        self.seek_started = Some(Instant::now());
         self.dirty = true;
     }
 
@@ -442,6 +518,9 @@ impl Player {
             return Step::Idle;
         }
         if self.paused {
+            if self.seek_pending {
+                return self.step_paused_seek();
+            }
             return Step::Idle;
         }
 
@@ -469,7 +548,26 @@ impl Player {
                 self.audio_idle_since = None;
             }
         }
+        // Перемотка: как только декодер добрался до цели (фильтр в декодере уже
+        // отбросил кадры до неё), показываем первый кадр от целевой позиции.
+        if self.seek_pending && self.has_video && !self.video_q.is_empty() {
+            let frame = self.video_q.pop_front().unwrap();
+            self.last_frame = Some(frame);
+            self.frames_shown += 1;
+            self.finish_seek(true);
+            return Step::Frame;
+        }
+        if self.seek_pending && !self.has_video {
+            self.finish_seek(false);
+        }
+
+        // Сначала показываем кадр, которому уже пришло время: догрузка очередей
+        // не должна задерживать вывод текущего кадра.
         let clock = self.clock();
+        if self.present_due(clock) {
+            return Step::Frame;
+        }
+
         let need_video = self.has_video
             && (self.video_q.is_empty()
                 || self.video_q.len() < 3
@@ -490,6 +588,7 @@ impl Player {
             let limits = PumpLimits {
                 max_video: VIDEO_QUEUE_MAX.min(4),
                 audio_high_water: AUDIO_HIGH_WATER,
+                time_budget: Some(Duration::from_millis(12)),
             };
             let mut pump_result = Ok(Pump::Filled);
             let audio_ref = self.audio.as_mut();
@@ -519,46 +618,133 @@ impl Player {
             return self.handle_eof();
         }
 
-        let clock = self.clock();
-        let mut presented = false;
-        while let Some(front) = self.video_q.front() {
-            let ts = self.frame_time(front);
-            if ts <= clock + 0.002 {
-                let frame = self.video_q.pop_front().unwrap();
-                self.last_frame = Some(frame);
-                presented = true;
-            } else {
-                let wait = (ts - clock).clamp(0.001, 0.05);
-                if presented {
-                    self.dirty = true;
-                    return Step::Frame;
-                }
-                return Step::Wait(Duration::from_secs_f64(wait));
-            }
-        }
-        if presented {
-            self.dirty = true;
+        if self.seek_pending && self.has_video && !self.video_q.is_empty() {
+            let frame = self.video_q.pop_front().unwrap();
+            self.last_frame = Some(frame);
+            self.frames_shown += 1;
+            self.finish_seek(true);
             return Step::Frame;
         }
+        if self.seek_pending && !self.has_video {
+            self.finish_seek(false);
+        }
+
+        // После догрузки кадр мог стать готовым (например, самый первый).
+        let clock = self.clock();
+        if self.present_due(clock) {
+            return Step::Frame;
+        }
+
+        if let Some(front) = self.video_q.front() {
+            let ts = self.frame_time(front);
+            let wait = (ts - clock).clamp(0.001, 0.05);
+            return Step::Wait(Duration::from_secs_f64(wait));
+        }
         if self.has_video {
-            return Step::Wait(Duration::from_millis(8));
+            let delay = if self.seek_pending { 1 } else { 8 };
+            return Step::Wait(Duration::from_millis(delay));
         }
         // Только аудио: просыпаемся, чтобы вовремя докормить буфер.
         Step::Wait(Duration::from_millis(40))
     }
 
-    pub fn draw_to(&mut self, win_w: u32, win_h: u32, out: &mut Vec<u32>) {
-        match &self.last_frame {
-            Some(frame) => self.renderer.draw(frame, win_w, win_h, out),
-            None => {
-                let need = (win_w as usize) * (win_h as usize);
-                if out.len() != need {
-                    out.clear();
-                    out.resize(need, 0);
+    /// Завершает перемотку: снимает ожидание цели и, для файлов без звука,
+    /// запускает часы с целевой позиции (время досчёта не съедает позицию).
+    fn finish_seek(&mut self, frame_shown: bool) {
+        self.seek_pending = false;
+        if !self.has_audio && !self.paused {
+            self.wall_base = self.seek_origin;
+            self.wall_start = Some(Instant::now());
+        }
+        if let Some(t0) = self.seek_started.take() {
+            crate::log::info(&format!(
+                "перемотка на {:.2} c: {} через {} мс",
+                self.seek_origin,
+                if frame_shown {
+                    "кадр показан"
                 } else {
-                    out.fill(0);
+                    "цель достигнута"
+                },
+                t0.elapsed().as_millis()
+            ));
+        }
+    }
+
+    /// Шаг при перемотке на паузе: догружаем кадр в целевой позиции и показываем
+    /// его, не запуская часы и звук.
+    fn step_paused_seek(&mut self) -> Step {
+        if self.has_video && self.video_q.is_empty() && !self.eof_reached {
+            let limits = PumpLimits {
+                max_video: VIDEO_QUEUE_MAX.min(4),
+                audio_high_water: AUDIO_HIGH_WATER,
+                time_budget: Some(Duration::from_millis(12)),
+            };
+            let audio_ref = self.audio.as_mut();
+            let mut result = Ok(Pump::Filled);
+            if let Some(demux) = &mut self.demux {
+                result = demux.pump(audio_ref, &mut self.video_q, &limits);
+            }
+            match result {
+                Ok(Pump::Eof) => self.eof_reached = true,
+                Ok(Pump::Filled) => {}
+                Err(e) => {
+                    self.last_error = Some(e.clone());
+                    crate::log::warn(&e);
+                    self.eof_reached = true;
                 }
             }
+        }
+        if self.has_video {
+            if let Some(frame) = self.video_q.pop_front() {
+                self.last_frame = Some(frame);
+                self.frames_shown += 1;
+                self.finish_seek(true);
+                return Step::Frame;
+            }
+            if self.eof_reached {
+                // Цель за последним кадром — показывать нечего.
+                self.finish_seek(false);
+                self.dirty = true;
+                return Step::Frame;
+            }
+            return Step::Wait(Duration::from_millis(2));
+        }
+        // Только аудио: показывать нечего.
+        self.finish_seek(false);
+        self.dirty = true;
+        Step::Idle
+    }
+
+    /// Показывает кадр, которому уже пришло время. Если плеер отстал,
+    /// безнадёжно опоздавшие кадры пропускаются (см. `pick_due_index`).
+    fn present_due(&mut self, clock: f64) -> bool {
+        let times: Vec<f64> = self.video_q.iter().map(|f| self.frame_time(f)).collect();
+        let Some(index) = pick_due_index(&times, clock, MAX_FRAME_LATE) else {
+            return false;
+        };
+        for _ in 0..index {
+            let _ = self.video_q.pop_front();
+            self.frames_dropped += 1;
+        }
+        match self.video_q.pop_front() {
+            Some(frame) => {
+                self.last_frame = Some(frame);
+                self.frames_shown += 1;
+                self.dirty = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn draw_to(&mut self, win_w: u32, win_h: u32, out: &mut [u32]) {
+        let need = (win_w as usize) * (win_h as usize);
+        if out.len() < need {
+            return;
+        }
+        match &self.last_frame {
+            Some(frame) => self.renderer.draw(frame, win_w, win_h, &mut out[..need]),
+            None => out[..need].fill(0),
         }
     }
 
@@ -593,7 +779,23 @@ pub fn format_time(seconds: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_time, RepeatMode};
+    use super::{format_time, pick_due_index, RepeatMode, MAX_FRAME_LATE};
+
+    #[test]
+    fn picks_due_frames() {
+        let times = [0.0, 0.033, 0.066, 0.100];
+        // ещё ни один кадр не наступил
+        assert_eq!(pick_due_index(&times, -0.01, MAX_FRAME_LATE), None);
+        // наступил первый
+        assert_eq!(pick_due_index(&times, 0.0, MAX_FRAME_LATE), Some(0));
+        // наступили два, но первый опоздал не безнадёжно — показываем его
+        assert_eq!(pick_due_index(&times, 0.040, MAX_FRAME_LATE), Some(0));
+        // плеер отстал больше MAX_FRAME_LATE — старые кадры пропускаем,
+        // пока не найдём достаточно свежий
+        assert_eq!(pick_due_index(&times, 0.200, MAX_FRAME_LATE), Some(3));
+        // если опоздали все наступившие кадры — показываем последний
+        assert_eq!(pick_due_index(&times[..2], 0.500, MAX_FRAME_LATE), Some(1));
+    }
 
     #[test]
     fn formats_time() {

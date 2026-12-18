@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::ffi::CString;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::audio::AudioOut;
 use crate::ffi::*;
@@ -87,6 +88,8 @@ pub struct VideoDecoder {
     pub width: i32,
     pub height: i32,
     pub codec: String,
+    /// После перемотки кадры с PTS раньше этой позиции (секунды) отбрасываются.
+    skip_before: Option<f64>,
 }
 
 impl VideoDecoder {
@@ -112,6 +115,11 @@ impl VideoDecoder {
                 api.err_str(ret)
             ));
         }
+        // Авто-потоки: программное декодирование идёт в несколько ядер — быстрее
+        // и ровнее, особенно при досчёте от ключевого кадра после перемотки.
+        let threads = CString::new("threads").map_err(|_| "имя опции".to_string())?;
+        let _ =
+            unsafe { (api.av_opt_set_int)(ctx as *mut std::ffi::c_void, threads.as_ptr(), 0, 0) };
         let ret = unsafe { (api.avcodec_open2)(ctx, codec, std::ptr::null_mut()) };
         if ret < 0 {
             let mut ctx = ctx;
@@ -138,6 +146,7 @@ impl VideoDecoder {
             fps,
             width: par.width,
             height: par.height,
+            skip_before: None,
         })
     }
 
@@ -166,6 +175,16 @@ impl VideoDecoder {
                 }
                 return Err(format!("ошибка получения кадра: {}", self.api.err_str(ret)));
             }
+            if let Some(min) = self.skip_before {
+                let pts = unsafe { (*frame).pts };
+                match time_to_seconds(pts, self.start_time, self.time_base) {
+                    Some(t) if t + 1e-6 < min => {
+                        unsafe { (self.api.av_frame_free)(&mut frame) };
+                        continue;
+                    }
+                    _ => self.skip_before = None,
+                }
+            }
             queue.push_back(OwnedFrame::new(self.api.clone(), frame));
         }
     }
@@ -189,6 +208,10 @@ pub struct AudioDecoder {
     pub sample_rate: i32,
     pub channels: i32,
     pub codec: String,
+    time_base: AVRational,
+    start_time: i64,
+    /// После перемотки кадры с PTS раньше этой позиции (секунды) отбрасываются.
+    skip_before: Option<f64>,
 }
 
 impl AudioDecoder {
@@ -271,6 +294,9 @@ impl AudioDecoder {
             stream_index,
             sample_rate: par.sample_rate,
             channels: in_layout.nb_channels,
+            time_base: unsafe { (*stream).time_base },
+            start_time: unsafe { (*stream).start_time },
+            skip_before: None,
         })
     }
 
@@ -302,6 +328,16 @@ impl AudioDecoder {
                     "ошибка получения аудиокадра: {}",
                     self.api.err_str(ret)
                 ));
+            }
+            if let Some(min) = self.skip_before {
+                let pts = unsafe { (*frame).pts };
+                match time_to_seconds(pts, self.start_time, self.time_base) {
+                    Some(t) if t + 1e-6 < min => {
+                        unsafe { (self.api.av_frame_free)(&mut frame) };
+                        continue;
+                    }
+                    _ => self.skip_before = None,
+                }
             }
 
             let nb = unsafe { (*frame).nb_samples };
@@ -347,6 +383,8 @@ pub enum Pump {
 pub struct PumpLimits {
     pub max_video: usize,
     pub audio_high_water: f64,
+    /// Ограничение времени на один вызов `pump` (`None` — без ограничения).
+    pub time_budget: Option<Duration>,
 }
 
 pub struct Demuxer {
@@ -472,8 +510,16 @@ impl Demuxer {
         if self.eof {
             return Ok(Pump::Eof);
         }
+        let started = Instant::now();
 
         for _ in 0..1024 {
+            let over_budget = limits
+                .time_budget
+                .map(|budget| started.elapsed() >= budget)
+                .unwrap_or(false);
+            if over_budget {
+                return Ok(Pump::Filled);
+            }
             if let Some(v) = &mut self.video {
                 v.drain(video_q)?;
             }
@@ -533,16 +579,28 @@ impl Demuxer {
     }
 
     pub fn seek(&mut self, pos: f64) -> Result<(), String> {
-        let ts = (pos.max(0.0) * AV_TIME_BASE as f64) as i64;
-        let ret = unsafe { (self.api.avformat_seek_file)(self.ctx, -1, i64::MIN, ts, i64::MAX, 0) };
+        let target = pos.max(0.0);
+        let ts = (target * AV_TIME_BASE as f64) as i64;
+        let ret = unsafe {
+            (self.api.avformat_seek_file)(
+                self.ctx,
+                -1,
+                i64::MIN,
+                ts,
+                i64::MAX,
+                AVSEEK_FLAG_BACKWARD,
+            )
+        };
         if ret < 0 {
             return Err(format!("ошибка перемотки: {}", self.api.err_str(ret)));
         }
         if let Some(v) = &mut self.video {
             v.flush();
+            v.skip_before = Some(target);
         }
         if let Some(a) = &mut self.audio {
             a.flush();
+            a.skip_before = Some(target);
         }
         self.eof = false;
         Ok(())
