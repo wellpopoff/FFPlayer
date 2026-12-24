@@ -3,9 +3,15 @@ use std::process::Command;
 
 fn main() {
     // Полезная нагрузка собирается скриптом scripts\build-installer.ps1 в dist\payload.zip
-    // и встраивается в установщик как есть.
+    // (x64) или dist\payload-x86.zip (x86) и встраивается в установщик как есть.
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let payload = manifest.join("..").join("dist").join("payload.zip");
+    let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    let payload_name = if arch == "x86" {
+        "payload-x86.zip"
+    } else {
+        "payload.zip"
+    };
+    let payload = manifest.join("..").join("dist").join(payload_name);
     println!("cargo:rerun-if-changed={}", payload.display());
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());

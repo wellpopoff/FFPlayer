@@ -4,7 +4,8 @@
 
 ## Требования
 
-- Windows 10/11 x64.
+- Windows 10/11 x64; для сборки x86 — цель `i686-pc-windows-msvc` и x86-компоненты
+  MSVC/Windows SDK.
 - Rust stable с MSVC-цепочкой (`rustup default stable-x86_64-pc-windows-msvc`).
 - Visual Studio Build Tools с Windows SDK (нужен `rc.exe` для иконки и манифеста).
 - PowerShell 5.1+ для скриптов сборки.
@@ -26,10 +27,16 @@ cargo test --release
 
 # установщик
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+
+# 32-битная сборка и проверки
+rustup target add i686-pc-windows-msvc
+cargo test --release --target i686-pc-windows-msvc
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Arch x86
 ```
 
 Перед отправкой изменений достаточно прогнать `cargo fmt --all`, `cargo clippy`
-и `cargo test`; CI проверяет то же самое для плеера и установщика.
+и `cargo test`; CI проверяет то же самое для плеера и установщика в вариантах
+x64 и x86.
 
 ## Стиль кода
 
@@ -43,9 +50,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 ## Что важно не сломать
 
-- **ABI FFmpeg.** Смещения полей в `src/ffi.rs` сняты с заголовков FFmpeg 8.1.
-  При смене версии FFmpeg нужно пересчитать `offsetof` и обновить константы,
-  иначе возможны падения в декодере.
+- **ABI FFmpeg.** Смещения полей в `src/ffi.rs` сняты с заголовков FFmpeg 8.1
+  отдельно для x64 и x86 (тест `ffi::layout_tests`). При смене версии FFmpeg
+  нужно пересчитать `offsetof` для обеих архитектур и обновить константы, иначе
+  возможны падения в декодере.
 - **Единственный экземпляр.** Тесты запускайте с `--selftest` (он не блокируется
   мьютексом) либо закрывайте работающий плеер.
 - **Иконка и манифест.** Установщик без манифеста Common Controls v6 падает с

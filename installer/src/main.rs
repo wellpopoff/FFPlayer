@@ -30,6 +30,11 @@ use winreg::RegKey;
 const APP_NAME: &str = "FFPlayer";
 const APP_TITLE: &str = "FFPlayer — видеоплеер";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const ARCH_TAG: &str = if cfg!(target_arch = "x86") {
+    " (x86)"
+} else {
+    ""
+};
 const UNINSTALL_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FFPlayer";
 const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.zip"));
 
@@ -259,7 +264,7 @@ fn run_gui(args: Args) {
         .dir
         .clone()
         .unwrap_or_else(|| default_dir(args.all_users));
-    let window_title = format!("FFPlayer {APP_VERSION} — установка");
+    let window_title = format!("FFPlayer {APP_VERSION}{ARCH_TAG} — установка");
 
     let mut window = nwg::Window::default();
     nwg::Window::builder()

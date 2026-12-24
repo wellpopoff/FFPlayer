@@ -7,7 +7,7 @@
   <meta name="description" content="FFPlayer — полноэкранный видеоплеер для Windows 10/11 на Rust с декодированием через FFmpeg, иконкой в трее, плейлистом, режимами повтора и установщиком без прав администратора.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="FFPlayer — полноэкранный видеоплеер для Windows на Rust">
-  <meta property="og:description" content="FFmpeg 8.1 внутри установщика, иконка в трее, плейлист, режимы повтора и горячие клавиши. Windows 10/11 x64.">
+  <meta property="og:description" content="FFmpeg 8.1 внутри установщика, иконка в трее, плейлист, режимы повтора и горячие клавиши. Windows 10/11 x64 и Windows 10 x86.">
   <meta property="og:url" content="https://wellpopoff.github.io/FFPlayer/">
   <link rel="icon" href="images/logo.png" type="image/png">
   <style>
@@ -386,7 +386,7 @@
   <main id="top">
     <section class="hero">
       <div class="wrap hero-single">
-        <p class="eyebrow">Windows 10/11 x64 · лицензия MIT</p>
+        <p class="eyebrow">Windows 10/11 x64 · Windows 10 x86 · лицензия MIT</p>
         <h1><span class="name">FFPlayer</span> — полноэкранный видеоплеер для Windows на Rust</h1>
         <p class="lead">
           Декодирование через FFmpeg, иконка в системном трее, плейлист и режимы
@@ -398,7 +398,7 @@
           <a class="btn primary" href="https://github.com/wellpopoff/FFPlayer/releases/latest">Скачать установщик</a>
           <a class="btn" href="https://github.com/wellpopoff/FFPlayer" rel="noopener">Исходный код на GitHub</a>
         </div>
-        <p class="hint">Версия 1.0.2 · Windows 10/11 x64 · установщик — один exe · <a href="https://github.com/wellpopoff/FFPlayer/releases">все релизы</a></p>
+        <p class="hint">Версия 1.0.2 · Windows 10/11 x64 и Windows 10 x86 · установщик — один exe · <a href="https://github.com/wellpopoff/FFPlayer/releases">все релизы</a></p>
       </div>
     </section>
 
@@ -488,7 +488,7 @@
           <div class="panel">
             <h3>Первые шаги</h3>
             <ol class="steps">
-              <li>Запустите <code>FFPlayer-Setup-&lt;версия&gt;.exe</code> — можно установить в профиль пользователя без прав администратора или для всех пользователей в <code>Program Files</code> (с запросом прав).</li>
+              <li>Запустите <code>FFPlayer-Setup-&lt;версия&gt;.exe</code> (x64) или <code>FFPlayer-Setup-&lt;версия&gt;-x86.exe</code> (32-битная Windows) — можно установить в профиль пользователя без прав администратора или для всех пользователей в <code>Program Files</code> (с запросом прав).</li>
               <li>Запустите плеер — он откроется в полноэкранном режиме; <code>Esc</code> возвращает в окно.</li>
               <li>Откройте видео через трей, диалог открытия или перетащите файл в окно.</li>
               <li>Режим повтора переключается клавишей <code>R</code> или в меню трея; там же выбирается монитор.</li>
@@ -533,6 +533,10 @@
               <code>%ProgramFiles%\FFPlayer</code> с запросом UAC; создаёт ярлыки,
               справку и <code>uninstall.exe</code>.
             </p>
+            <p>
+              Для 32-битной Windows 10 — отдельный установщик
+              <code>FFPlayer-Setup-&lt;версия&gt;-x86.exe</code> с 32-битными плеером и DLL FFmpeg.
+            </p>
             <div class="spacer"></div>
             <a class="btn primary" href="https://github.com/wellpopoff/FFPlayer/releases/latest">Скачать установщик</a>
           </article>
@@ -548,7 +552,7 @@
           </article>
         </div>
         <p class="note">
-          <strong>Требуется Windows 10 или 11 (x64).</strong> Visual C++ Redistributable
+          <strong>Требуется Windows 10 или 11 (x64) либо Windows 10 (x86).</strong> Visual C++ Redistributable
           не нужен: библиотека времени выполнения C включена в исполняемый файл
           статически, библиотеки FFmpeg поставляются вместе с плеером. Журнал
           установщика — <code>%LOCALAPPDATA%\FFPlayer\setup.log</code>.

@@ -1,22 +1,40 @@
-﻿# Скачивает готовые библиотеки FFmpeg (LGPL, shared, x64) и раскладывает DLL
+﻿# Скачивает готовые библиотеки FFmpeg (LGPL, shared) и раскладывает DLL
 # рядом с плеером. Ничего не собирается из исходников — нужны только DLL.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1            # x64
+#   powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1 -Arch x86  # x86
 #
 # Проверенная версия — FFmpeg 8.1 (n8.1), ABI которой зафиксирован в src\ffi.rs.
+# x64 — FFmpeg-Builds (win64-lgpl-shared), x86 — defisym/FFmpeg-Builds-Win32 (win32-lgpl-shared).
 param(
-    [string]$Url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip",
-    [string]$DepsDir = "$PSScriptRoot\..\deps\ffmpeg",
-    [string]$CopyTo = "$PSScriptRoot\..\target\release"
+    [ValidateSet('x64', 'x86')]
+    [string]$Arch = 'x64',
+    [string]$Url = '',
+    [string]$DepsDir = '',
+    [string]$CopyTo = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if (-not $Url) {
+    $Url = if ($Arch -eq 'x86') {
+        'https://github.com/defisym/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-n8.1-latest-win32-lgpl-shared-8.1.zip'
+    } else {
+        'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip'
+    }
+}
+if (-not $DepsDir) {
+    $DepsDir = if ($Arch -eq 'x86') { "$PSScriptRoot\..\deps\ffmpeg-x86" } else { "$PSScriptRoot\..\deps\ffmpeg" }
+}
+if (-not $CopyTo) {
+    $CopyTo = if ($Arch -eq 'x86') { "$PSScriptRoot\..\target\i686-pc-windows-msvc\release" } else { "$PSScriptRoot\..\target\release" }
+}
 
 $zip = Join-Path $DepsDir 'ffmpeg.zip'
 New-Item -ItemType Directory -Force -Path $DepsDir | Out-Null
 
 if (-not (Test-Path $zip)) {
-    Write-Host "Скачиваю FFmpeg 8.1 (LGPL shared)…"
+    Write-Host "Скачиваю FFmpeg 8.1 (LGPL shared, $Arch)…"
     Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing
 } else {
     Write-Host "Архив уже скачан: $zip"

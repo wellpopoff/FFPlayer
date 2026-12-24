@@ -2,3 +2,7 @@
 # Статический CRT: exe не требует VCRUNTIME140.dll / msvcp140.dll и работает
 # на чистой Windows 10/11 без установленного распространяемого пакета VC++.
 rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.i686-pc-windows-msvc]
+# То же для 32-битной сборки (x86): статический CRT, только системные DLL.
+rustflags = ["-C", "target-feature=+crt-static"]

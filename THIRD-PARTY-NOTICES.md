@@ -6,16 +6,21 @@
 ## FFmpeg
 
 - **Что:** библиотеки `avutil`, `avcodec`, `avformat`, `swscale`, `swresample`
-  версии 8.x (сборка `win64-lgpl-shared`, проект FFmpeg-Builds).
+  версии 8.x:
+  - x64 — сборка `win64-lgpl-shared`, проект FFmpeg-Builds
+    (<https://github.com/FFmpeg-Builds/FFmpeg-Builds>);
+  - x86 — сборка `win32-lgpl-shared`, defisym/FFmpeg-Builds-Win32
+    (<https://github.com/defisym/FFmpeg-Builds-Win32>).
 - **Лицензия:** LGPL 2.1 или новее. GPL-сборки не используются.
 - **Как попадает в поставку:** DLL скачиваются скриптом `scripts/fetch-ffmpeg.ps1`
-  и кладутся рядом с `ffplayer.exe` (и внутрь установщика при его сборке).
-  В репозитории бинарников FFmpeg нет.
+  (`-Arch x64` или `-Arch x86`) и кладутся рядом с `ffplayer.exe` (и внутрь
+  установщика при его сборке). В репозитории бинарников FFmpeg нет.
 - **Требования LGPL:** библиотеки поставляются отдельными DLL и подключаются
   динамически (`libloading`), исходники FFmpeg доступны на ffmpeg.org; при
   распространении сборки приложите текст LGPL и ссылку на исходники.
 - **ABI:** проект закреплён за FFmpeg 8.1 — смещения структур сняты с её
-  заголовков, мажорные версии проверяются при запуске.
+  заголовков отдельно для x64 и x86 (тест `ffi::layout_tests`), мажорные версии
+  проверяются при запуске.
 
 ## Rust-зависимости (плеер)
 

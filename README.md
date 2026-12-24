@@ -2,8 +2,8 @@
 
 <p align="left"><img src="assets/ffplayer-256.png" width="112" alt="Иконка FFPlayer"></p>
 
-Полноэкранный видеоплеер для Windows 10/11 на Rust с декодированием через FFmpeg
-и иконкой в системном трее.
+Полноэкранный видеоплеер для Windows 10/11 (x64 и x86) на Rust с декодированием
+через FFmpeg и иконкой в системном трее.
 
 - Установщик — один exe: FFmpeg 8.1 и статический CRT уже внутри, ничего доустанавливать не нужно.
 - Полноэкранный режим на выбранном мониторе, режимы повтора, трей, плейлист, горячие клавиши.
@@ -12,7 +12,8 @@
 ## Скачать
 
 **[Последний релиз →](https://github.com/wellpopoff/FFPlayer/releases/latest)** —
-установщик `FFPlayer-Setup-<версия>.exe` для Windows 10/11 x64. Внутри уже FFmpeg
+установщик `FFPlayer-Setup-<версия>.exe` для Windows 10/11 x64 и
+`FFPlayer-Setup-<версия>-x86.exe` для 32-битной Windows 10. Внутри уже FFmpeg
 и статический CRT, права администратора не нужны.
 
 Все версии и список изменений: <https://github.com/wellpopoff/FFPlayer/releases>
@@ -31,17 +32,25 @@
 
 ## Установка
 
-Скачайте `FFPlayer-Setup-<версия>.exe` со страницы
+Скачайте `FFPlayer-Setup-<версия>.exe` (Windows 10/11 x64) или
+`FFPlayer-Setup-<версия>-x86.exe` (32-битная Windows 10) со страницы
 [релизов](https://github.com/wellpopoff/FFPlayer/releases/latest) — один exe,
-внутри уже лежат плеер и DLL FFmpeg. Собрать установщик самостоятельно можно скриптом
-`scripts\build-installer.ps1` (см. [docs/BUILD.md](docs/BUILD.md)).
+внутри уже лежат плеер и DLL FFmpeg. Собрать установщик самостоятельно можно
+скриптом `scripts\build-installer.ps1` (для x86 — с ключом `-Arch x86`; см.
+[docs/BUILD.md](docs/BUILD.md)).
 
 ```powershell
-.\FFPlayer-Setup-1.0.2.exe                          # графическая установка
+.\FFPlayer-Setup-1.0.2.exe                          # графическая установка (x64)
 .\FFPlayer-Setup-1.0.2.exe /S                       # тихая установка (текущий пользователь)
 .\FFPlayer-Setup-1.0.2.exe /S /allusers              # тихая установка для всех в Program Files
 .\FFPlayer-Setup-1.0.2.exe /D=D:\Apps\FFPlayer /S   # в свою папку
+.\FFPlayer-Setup-1.0.2-x86.exe                      # 32-битная версия для 32-битной Windows 10
 ```
+
+32-битный установщик ставит 32-битные `ffplayer.exe` и DLL FFmpeg и работает как
+на 32-битной, так и на 64-битной Windows; на 64-битной системе предпочтительнее
+сборка x64. На 64-битной Windows режим «Для всех пользователей» у x86-установщика
+ставит программу в `%ProgramFiles(x86)%\FFPlayer`.
 
 Окно установщика: папка установки с кнопкой «Обзор…» и флажок **«Для всех
 пользователей (Program Files)»** — при включении папка меняется на
@@ -80,7 +89,8 @@
 
 ## Зависимости
 
-- Windows 10/11 x64. Больше ничего устанавливать не нужно.
+- Windows 10/11 x64; для 32-битной Windows 10 — сборка x86 (`-x86.exe`).
+  Больше ничего устанавливать не нужно.
 - Оба exe собраны со **статическим CRT** (`-C target-feature=+crt-static`,
   `.cargo/config.toml`), поэтому `VCRUNTIME140.dll` и распространяемый пакет
   Visual C++ не требуются — проверено `dumpbin /dependents`: остались только
@@ -134,13 +144,19 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 avutil-60.dll  avcodec-62.dll  avformat-62.dll  swscale-9.dll  swresample-6.dll
 ```
 
+Для 32-битной сборки добавьте `-Arch x86`: `scripts\build.ps1 -Arch x86`
+(цель Rust `i686-pc-windows-msvc`, FFmpeg `win32-lgpl-shared`, результат в
+`target\i686-pc-windows-msvc\release`). Установщик x86 собирается командой
+`scripts\build-installer.ps1 -Arch x86` → `dist\FFPlayer-Setup-<версия>-x86.exe`.
+
 FFmpeg SDK при сборке не нужен: библиотеки подключаются во время выполнения
 (`libloading`), а не линкуются. Поэтому не требуется pkg-config, bindgen или
 сборка FFmpeg из исходников.
 
 ### Если FFmpeg остался от другого проекта
 
-Положите DLL версии 8.x рядом с `ffplayer.exe` (или в `deps\ffmpeg\bin`). Плеер
+Положите DLL версии 8.x той же разрядности рядом с `ffplayer.exe` (или в
+`deps\ffmpeg\bin` для x64, `deps\ffmpeg-x86\bin` для x86). Плеер
 читает структуры FFmpeg по раскладке ABI, снятой с заголовков 8.1, поэтому при
 запуске сверяет мажорные версии библиотек и при несовпадении пишет в журнал
 понятную ошибку вместо падения внутри декодера:
@@ -152,12 +168,13 @@ FFmpeg SDK при сборке не нужен: библиотеки подкл�
 ## Тестирование
 
 ```powershell
-cargo test --release              # юнит-тесты: время, конфиг, иконка
-ffplayer.exe --selftest film.mkv  # реальное декодирование без окна
+cargo test --release                                # юнит-тесты: время, конфиг, иконка, раскладка FFI
+cargo test --release --target i686-pc-windows-msvc  # то же для 32-битной сборки
+ffplayer.exe --selftest film.mkv                    # реальное декодирование без окна
 ```
 
 CI (`.github/workflows/ci.yml`) запускает `cargo fmt --check`, `cargo clippy -- -D warnings`,
-сборку и тесты для плеера и установщика.
+сборку и тесты для плеера и установщика в двух вариантах — Windows x64 и Windows x86.
 
 ## Запуск
 
@@ -255,6 +272,8 @@ cargo test --release
 ## Лицензия
 
 Код — MIT (см. [LICENSE](LICENSE)). Библиотеки FFmpeg поставляются отдельными
-DLL под LGPL 2.1+ (сборка `win64-lgpl-shared`,
-<https://github.com/FFmpeg-Builds/FFmpeg-Builds>). Полный список сторонних
-компонентов и их лицензий — в [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+DLL под LGPL 2.1+: x64 — сборка `win64-lgpl-shared`
+(<https://github.com/FFmpeg-Builds/FFmpeg-Builds>), x86 — сборка
+`win32-lgpl-shared` (<https://github.com/defisym/FFmpeg-Builds-Win32>). Полный
+список сторонних компонентов и их лицензий — в
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

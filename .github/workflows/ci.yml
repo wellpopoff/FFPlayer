@@ -44,3 +44,41 @@ jobs:
 
       - name: Build (installer)
         run: cargo build --release --manifest-path installer/Cargo.toml
+
+  windows-x86:
+    name: Windows x86
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86
+
+      - name: Format (player)
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (player)
+        run: cargo clippy --release --target i686-pc-windows-msvc --all-targets -- -D warnings
+
+      - name: Build (player)
+        run: cargo build --release --target i686-pc-windows-msvc
+
+      - name: Test (player)
+        run: cargo test --release --target i686-pc-windows-msvc
+
+      - name: Format (installer)
+        run: cargo fmt --all --manifest-path installer/Cargo.toml -- --check
+
+      - name: Clippy (installer)
+        run: cargo clippy --release --target i686-pc-windows-msvc --all-targets --manifest-path installer/Cargo.toml -- -D warnings
+
+      - name: Build (installer)
+        run: cargo build --release --target i686-pc-windows-msvc --manifest-path installer/Cargo.toml

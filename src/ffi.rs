@@ -3,8 +3,9 @@
 //! Плеер не требует FFmpeg SDK на этапе сборки: библиотеки загружаются во время
 //! выполнения из папки рядом с exe, из `deps\ffmpeg\bin` или из PATH.
 //! Смещения полей структур сняты с реальных заголовков FFmpeg 8.1
-//! (`ffmpeg-n8.1-win64-lgpl-shared`) компилятором MSVC через `offsetof`,
-//! поэтому обращения к чужим структурам опираются на проверенную раскладку,
+//! (`win64-lgpl-shared` и `win32-lgpl-shared`) компилятором MSVC через
+//! `offsetof` отдельно для x64 и x86 — раскладка зависит от размера указателей.
+//! Поэтому обращения к чужим структурам опираются на проверенную раскладку,
 //! а не на догадку. Мажорная версия проверяется при загрузке.
 
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
@@ -55,7 +56,9 @@ impl AVRational {
     }
 }
 
-#[repr(C)]
+// align(8) нужен для x86: в MSVC размер AVChannelLayout равен 24 (u64 идёт
+// по смещению 8, хвост дополняется до 8 байт), на x64 выравнивание и так 8.
+#[repr(C, align(8))]
 #[derive(Clone, Copy)]
 pub struct AVChannelLayout {
     pub order: i32,
@@ -75,7 +78,8 @@ impl Default for AVChannelLayout {
     }
 }
 
-/// Только читаемые поля; размер и смещения соответствуют FFmpeg 8.1 (sizeof = 480).
+/// Только читаемые поля; смещения сняты с FFmpeg 8.1 (sizeof x64 = 480, x86 = 368).
+#[cfg(target_pointer_width = "64")]
 #[repr(C)]
 pub struct AVFormatContext {
     _pad0: [u8; 44],
@@ -86,7 +90,20 @@ pub struct AVFormatContext {
     pub duration: i64,
 }
 
-/// FFmpeg 8.1: sizeof = 216.
+/// x86-раскладка: указатели 4 байта, смещения сняты MSVC (`offsetof`).
+#[cfg(target_pointer_width = "32")]
+#[repr(C)]
+pub struct AVFormatContext {
+    _pad0: [u8; 24],
+    pub nb_streams: u32,
+    pub streams: *mut *mut AVStream,
+    _pad1: [u8; 24],
+    pub start_time: i64,
+    pub duration: i64,
+}
+
+/// FFmpeg 8.1: sizeof x64 = 216, x86 = 184.
+#[cfg(target_pointer_width = "64")]
 #[repr(C)]
 pub struct AVStream {
     _pad0: [u8; 8],
@@ -101,7 +118,25 @@ pub struct AVStream {
     pub disposition: i32,
 }
 
-/// FFmpeg 8.1: sizeof = 184.
+/// x86-раскладка: sizeof = 184.
+#[cfg(target_pointer_width = "32")]
+#[repr(C)]
+pub struct AVStream {
+    _pad0: [u8; 4],
+    pub index: i32,
+    pub id: i32,
+    pub codecpar: *mut AVCodecParameters,
+    _pad1: [u8; 4],
+    pub time_base: AVRational,
+    _pad2: [u8; 4],
+    pub start_time: i64,
+    pub duration: i64,
+    pub nb_frames: i64,
+    pub disposition: i32,
+}
+
+/// FFmpeg 8.1: sizeof x64 = 184, x86 = 168.
+#[cfg(target_pointer_width = "64")]
 #[repr(C)]
 pub struct AVCodecParameters {
     pub codec_type: i32,
@@ -119,7 +154,27 @@ pub struct AVCodecParameters {
     _pad3: [u8; 28],
 }
 
-/// Читаемые поля кадра; FFmpeg 8.1: sizeof = 424.
+/// x86-раскладка: sizeof = 168.
+#[cfg(target_pointer_width = "32")]
+#[repr(C)]
+pub struct AVCodecParameters {
+    pub codec_type: i32,
+    pub codec_id: i32,
+    _pad0: [u8; 20],
+    pub format: i32,
+    _pad1: [u8; 16],
+    pub profile: i32,
+    pub level: i32,
+    pub width: i32,
+    pub height: i32,
+    _pad2: [u8; 48],
+    pub ch_layout: AVChannelLayout,
+    pub sample_rate: i32,
+    _pad3: [u8; 28],
+}
+
+/// Читаемые поля кадра; FFmpeg 8.1: sizeof x64 = 424, x86 = 296.
+#[cfg(target_pointer_width = "64")]
 #[repr(C)]
 pub struct AVFrame {
     pub data: [*mut u8; 8],
@@ -136,7 +191,26 @@ pub struct AVFrame {
     pub sample_rate: i32,
 }
 
-/// FFmpeg 8.1: sizeof = 104.
+/// x86-раскладка: sizeof = 296.
+#[cfg(target_pointer_width = "32")]
+#[repr(C)]
+pub struct AVFrame {
+    pub data: [*mut u8; 8],
+    pub linesize: [i32; 8],
+    pub extended_data: *mut *mut u8,
+    pub width: i32,
+    pub height: i32,
+    pub nb_samples: i32,
+    pub format: i32,
+    _pad0: [u8; 12],
+    pub pts: i64,
+    pub pkt_dts: i64,
+    _pad1: [u8; 20],
+    pub sample_rate: i32,
+}
+
+/// FFmpeg 8.1: sizeof x64 = 104, x86 = 80.
+#[cfg(target_pointer_width = "64")]
 #[repr(C)]
 pub struct AVPacket {
     _pad0: [u8; 8],
@@ -147,6 +221,22 @@ pub struct AVPacket {
     pub stream_index: i32,
     pub flags: i32,
     _pad1: [u8; 20],
+    pub duration: i64,
+    pub pos: i64,
+}
+
+/// x86-раскладка: sizeof = 80.
+#[cfg(target_pointer_width = "32")]
+#[repr(C)]
+pub struct AVPacket {
+    _pad0: [u8; 8],
+    pub pts: i64,
+    pub dts: i64,
+    pub data: *mut u8,
+    pub size: i32,
+    pub stream_index: i32,
+    pub flags: i32,
+    _pad1: [u8; 8],
     pub duration: i64,
     pub pos: i64,
 }
@@ -289,6 +379,9 @@ fn candidates(name: &str) -> Vec<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         dirs.push(cwd.clone());
         dirs.push(cwd.join("deps").join("ffmpeg").join("bin"));
+        if cfg!(target_arch = "x86") {
+            dirs.push(cwd.join("deps").join("ffmpeg-x86").join("bin"));
+        }
     }
     let mut out: Vec<PathBuf> = dirs.iter().map(|d| d.join(format!("{name}.dll"))).collect();
     out.push(PathBuf::from(format!("{name}.dll")));
@@ -482,5 +575,289 @@ impl Api {
 
     pub fn set_log_level(&self, level: c_int) {
         unsafe { (self.av_log_set_level)(level) };
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    /// Смещения сняты компилятором MSVC (`offsetof`) с заголовков FFmpeg 8.1
+    /// (win64-lgpl-shared и win32-lgpl-shared) — см. комментарий в начале файла.
+    #[test]
+    fn ffi_layout_matches_headers() {
+        assert_eq!(size_of::<AVChannelLayout>(), 24);
+        assert_eq!(offset_of!(AVChannelLayout, order), 0);
+        assert_eq!(offset_of!(AVChannelLayout, nb_channels), 4);
+        assert_eq!(offset_of!(AVChannelLayout, u), 8);
+        assert_eq!(offset_of!(AVChannelLayout, opaque), 16);
+
+        assert_eq!(offset_of!(AVPacket, pts), 8);
+        assert_eq!(offset_of!(AVPacket, dts), 16);
+        assert_eq!(offset_of!(AVPacket, data), 24);
+        assert_eq!(
+            offset_of!(AVPacket, stream_index),
+            if cfg!(target_pointer_width = "64") {
+                36
+            } else {
+                32
+            }
+        );
+        assert_eq!(
+            offset_of!(AVPacket, flags),
+            if cfg!(target_pointer_width = "64") {
+                40
+            } else {
+                36
+            }
+        );
+        assert_eq!(
+            offset_of!(AVPacket, duration),
+            if cfg!(target_pointer_width = "64") {
+                64
+            } else {
+                48
+            }
+        );
+        assert_eq!(
+            offset_of!(AVPacket, pos),
+            if cfg!(target_pointer_width = "64") {
+                72
+            } else {
+                56
+            }
+        );
+
+        assert_eq!(offset_of!(AVCodecParameters, codec_type), 0);
+        assert_eq!(offset_of!(AVCodecParameters, codec_id), 4);
+        assert_eq!(
+            offset_of!(AVCodecParameters, format),
+            if cfg!(target_pointer_width = "64") {
+                44
+            } else {
+                28
+            }
+        );
+        assert_eq!(
+            offset_of!(AVCodecParameters, profile),
+            if cfg!(target_pointer_width = "64") {
+                64
+            } else {
+                48
+            }
+        );
+        assert_eq!(
+            offset_of!(AVCodecParameters, level),
+            if cfg!(target_pointer_width = "64") {
+                68
+            } else {
+                52
+            }
+        );
+        assert_eq!(
+            offset_of!(AVCodecParameters, width),
+            if cfg!(target_pointer_width = "64") {
+                72
+            } else {
+                56
+            }
+        );
+        assert_eq!(
+            offset_of!(AVCodecParameters, height),
+            if cfg!(target_pointer_width = "64") {
+                76
+            } else {
+                60
+            }
+        );
+        assert_eq!(
+            offset_of!(AVCodecParameters, ch_layout),
+            if cfg!(target_pointer_width = "64") {
+                128
+            } else {
+                112
+            }
+        );
+        assert_eq!(
+            offset_of!(AVCodecParameters, sample_rate),
+            if cfg!(target_pointer_width = "64") {
+                152
+            } else {
+                136
+            }
+        );
+
+        assert_eq!(
+            offset_of!(AVStream, index),
+            if cfg!(target_pointer_width = "64") {
+                8
+            } else {
+                4
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, id),
+            if cfg!(target_pointer_width = "64") {
+                12
+            } else {
+                8
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, codecpar),
+            if cfg!(target_pointer_width = "64") {
+                16
+            } else {
+                12
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, time_base),
+            if cfg!(target_pointer_width = "64") {
+                32
+            } else {
+                20
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, start_time),
+            if cfg!(target_pointer_width = "64") {
+                40
+            } else {
+                32
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, duration),
+            if cfg!(target_pointer_width = "64") {
+                48
+            } else {
+                40
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, nb_frames),
+            if cfg!(target_pointer_width = "64") {
+                56
+            } else {
+                48
+            }
+        );
+        assert_eq!(
+            offset_of!(AVStream, disposition),
+            if cfg!(target_pointer_width = "64") {
+                64
+            } else {
+                56
+            }
+        );
+
+        assert_eq!(
+            offset_of!(AVFormatContext, nb_streams),
+            if cfg!(target_pointer_width = "64") {
+                44
+            } else {
+                24
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFormatContext, streams),
+            if cfg!(target_pointer_width = "64") {
+                48
+            } else {
+                28
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFormatContext, start_time),
+            if cfg!(target_pointer_width = "64") {
+                96
+            } else {
+                56
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFormatContext, duration),
+            if cfg!(target_pointer_width = "64") {
+                104
+            } else {
+                64
+            }
+        );
+
+        assert_eq!(offset_of!(AVFrame, data), 0);
+        assert_eq!(
+            offset_of!(AVFrame, linesize),
+            if cfg!(target_pointer_width = "64") {
+                64
+            } else {
+                32
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, extended_data),
+            if cfg!(target_pointer_width = "64") {
+                96
+            } else {
+                64
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, width),
+            if cfg!(target_pointer_width = "64") {
+                104
+            } else {
+                68
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, height),
+            if cfg!(target_pointer_width = "64") {
+                108
+            } else {
+                72
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, nb_samples),
+            if cfg!(target_pointer_width = "64") {
+                112
+            } else {
+                76
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, format),
+            if cfg!(target_pointer_width = "64") {
+                116
+            } else {
+                80
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, pts),
+            if cfg!(target_pointer_width = "64") {
+                136
+            } else {
+                96
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, pkt_dts),
+            if cfg!(target_pointer_width = "64") {
+                144
+            } else {
+                104
+            }
+        );
+        assert_eq!(
+            offset_of!(AVFrame, sample_rate),
+            if cfg!(target_pointer_width = "64") {
+                180
+            } else {
+                132
+            }
+        );
     }
 }
